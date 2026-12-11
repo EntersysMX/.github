@@ -1,0 +1,1 @@
+{"name": "Semgrep (SAST EnterSys)", "description": "Análisis estático en cada PR, PRO-SI-005 / ISO 27001 A.8.28", "categories": ["Code Scanning"]}

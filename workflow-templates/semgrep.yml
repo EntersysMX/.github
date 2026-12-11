@@ -1,0 +1,6 @@
+name: Semgrep
+on:
+  pull_request:
+jobs:
+  semgrep:
+    uses: EntersysMX/.github/.github/workflows/semgrep.yml@main
