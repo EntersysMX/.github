@@ -1,0 +1,45 @@
+# Análisis estático de código (SAST) con Semgrep · PRO-SI-005 Paso 1 · ISO 27001 A.8.8 / A.8.28
+# Flujo reutilizable: cada repo lo llama con un archivo corto (ver workflow-templates/semgrep.yml).
+# En un PR revisa solo lo que cambió respecto a la rama base. No sube código ni métricas a semgrep.dev.
+name: semgrep-reutilizable
+on:
+  workflow_call:
+    inputs:
+      bloquear:
+        description: "true = el PR falla si hay hallazgos de severidad ERROR"
+        type: boolean
+        default: false
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep:latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Semgrep (solo lo que cambia en el PR)
+        env:
+          SEMGREP_BASELINE_REF: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          set +e
+          semgrep scan --config p/default --metrics=off --severity ERROR --severity WARNING \
+            --json --output semgrep.json --quiet
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r = json.load(open("semgrep.json")).get("results", [])
+          print(f"## Semgrep: {len(r)} hallazgo(s) en lo que cambia este PR\n")
+          if r:
+              print("| Severidad | Regla | Archivo:línea |\n|---|---|---|")
+              for x in r[:100]:
+                  print(f"| {x['extra']['severity']} | `{x['check_id'].split('.')[-1]}` | `{x['path']}:{x['start']['line']}` |")
+          print("\nPRO-SI-005: los hallazgos ERROR se corrigen antes de fusionar o se anotan en REG-SI-011 con su justificación.")
+          PY
+          n=$(python3 -c 'import json;print(sum(x["extra"]["severity"]=="ERROR" for x in json.load(open("semgrep.json")).get("results",[])))')
+          echo "Hallazgos ERROR: $n"
+          if [ "${{ inputs.bloquear }}" = "true" ] && [ "$n" -gt 0 ]; then exit 1; fi
+          exit 0
